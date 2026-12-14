@@ -1,25 +1,26 @@
-name: taskboard
+name: can-relay-lab
 services:
   db:
     image: postgres:17-alpine
     environment:
-      POSTGRES_DB: taskboard
-      POSTGRES_USER: taskboard
+      POSTGRES_DB: relaylab
+      POSTGRES_USER: relaylab
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Create .env from .env.example}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U taskboard -d taskboard"]
+      test: ["CMD-SHELL", "pg_isready -U relaylab -d relaylab"]
       interval: 3s
       timeout: 3s
       retries: 30
     restart: unless-stopped
   app:
+    image: can-relay-lab-app:local
     build: .
     ports:
-      - "${APP_PORT:-5313}:8080"
+      - "127.0.0.1:${APP_PORT:-5314}:8080"
     environment:
-      ConnectionStrings__Tasks: "Host=db;Port=5432;Database=taskboard;Username=taskboard;Password=${DB_PASSWORD}"
+      ConnectionStrings__Checks: "Host=db;Port=5432;Database=relaylab;Username=relaylab;Password=${DB_PASSWORD}"
     depends_on:
       db:
         condition: service_healthy

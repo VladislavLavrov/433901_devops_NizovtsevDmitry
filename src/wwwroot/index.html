@@ -1,14 +1,14 @@
 <!doctype html>
 <html lang="ru">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Список задач</title>
+<title>Журнал модельных испытаний CAN-реле</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#25334a;font:16px system-ui,sans-serif}main{max-width:760px;margin:60px auto;padding:28px;background:white;border-radius:14px;box-shadow:0 8px 30px #23334a12}h1{margin:0 0 8px}p{color:#61718a}form{display:flex;gap:10px;margin:28px 0}input[type=text]{flex:1;min-width:0;padding:12px;border:1px solid #bfc9d6;border-radius:7px;font:inherit}button{border:0;border-radius:7px;padding:12px 18px;background:#315dcc;color:white;cursor:pointer;font:inherit}button:disabled{opacity:.5}ul{list-style:none;padding:0}li{display:flex;align-items:center;gap:12px;border-top:1px solid #e7ebf1;padding:16px 0}li span{flex:1;overflow-wrap:anywhere}.done{text-decoration:line-through;color:#8993a4}.delete{background:#fcebea;color:#a52b2b;padding:7px 12px}#error{color:#a52b2b}small{color:#61718a}input[type=checkbox]{width:20px;height:20px}footer{margin-top:24px;font-size:14px;color:#61718a}
+*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#25334a;font:16px system-ui,sans-serif}main{max-width:760px;margin:60px auto;padding:28px;background:white;border-radius:14px;box-shadow:0 8px 30px #23334a12}h1{margin:0 0 8px}p{color:#61718a}form{display:flex;gap:10px;margin:28px 0}input[type=text]{flex:1;min-width:0;padding:12px;border:1px solid #bfc9d6;border-radius:7px;font:inherit}button{border:0;border-radius:7px;padding:12px 18px;background:#315dcc;color:white;cursor:pointer;font:inherit}button:disabled{opacity:.5}ul{list-style:none;padding:0}li{display:flex;align-items:center;gap:12px;border-top:1px solid #e7ebf1;padding:16px 0}li span{flex:1;overflow-wrap:anywhere}.done{text-decoration:line-through;color:#8993a4}.delete{background:#fcebea;color:#a52b2b;padding:7px 12px}#error{color:#a52b2b}small{color:#61718a}input[type=checkbox]{width:20px;height:20px}
 </style>
-<main><h1>Список задач</h1><p>Добавляйте задачи и отмечайте выполненные.</p>
-<form id="form"><input type="text" id="title" maxlength="200" placeholder="Название новой задачи" aria-label="Название задачи" required><button>Добавить</button></form>
+<main><h1>Журнал модельных испытаний CAN-реле</h1><p>STM32F303CCT6 · Добавляйте сценарии проверки CAN-команд и релейных выходов.</p>
+<form id="form"><input type="text" id="title" maxlength="200" placeholder="Например: безопасное состояние при потере связи" aria-label="Название сценария" required><button>Добавить</button></form>
 <div id="error" role="alert"></div><small id="summary"></small><ul id="list"></ul>
-<footer id="status">Подключение к базе…</footer></main>
+</main>
 <script>
 const list=document.querySelector('#list'),error=document.querySelector('#error');
 async function api(path,options={}){
@@ -17,23 +17,22 @@ async function api(path,options={}){
  return r.status===204?null:r.json();
 }
 async function load(){
- const tasks=await api('/api/tasks');list.replaceChildren();
- document.querySelector('#summary').textContent=`Всего: ${tasks.length} · Выполнено: ${tasks.filter(t=>t.isDone).length}`;
- if(!tasks.length){const li=document.createElement('li');li.textContent='Пока нет задач.';list.append(li);}
+ const tasks=await api('/api/checks');list.replaceChildren();
+ document.querySelector('#summary').textContent=`Всего: ${tasks.length} · Разобрано: ${tasks.filter(t=>t.isDone).length}`;
+ if(!tasks.length){const li=document.createElement('li');li.textContent='Пока нет сценариев.';list.append(li);}
  for(const t of tasks){
   const li=document.createElement('li'),check=document.createElement('input'),text=document.createElement('span'),del=document.createElement('button');
-  check.type='checkbox';check.checked=t.isDone;check.setAttribute('aria-label','Отметить выполнение: '+t.title);
+  check.type='checkbox';check.checked=t.isDone;check.setAttribute('aria-label','Отметить разбор: '+t.title);
   text.textContent=t.title;text.className=t.isDone?'done':'';del.textContent='Удалить';del.className='delete';
-  check.onchange=()=>run(async()=>{await api('/api/tasks/'+t.id,{method:'PATCH',body:JSON.stringify({isDone:check.checked})});await load();});
-  del.onclick=()=>run(async()=>{await api('/api/tasks/'+t.id,{method:'DELETE'});await load();});
+  check.onchange=()=>run(async()=>{await api('/api/checks/'+t.id,{method:'PATCH',body:JSON.stringify({isDone:check.checked})});await load();});
+  del.onclick=()=>run(async()=>{await api('/api/checks/'+t.id,{method:'DELETE'});await load();});
   li.append(check,text,del);list.append(li);
  }
- const health=await api('/health');document.querySelector('#status').textContent='База данных: '+health.database+' · подключена';
 }
 async function run(action){error.textContent='';try{await action();}catch(e){error.textContent=e.message;}}
 document.querySelector('#form').onsubmit=e=>{e.preventDefault();run(async()=>{
  const input=document.querySelector('#title'),title=input.value.trim();if(!title)return;
- await api('/api/tasks',{method:'POST',body:JSON.stringify({title})});input.value='';await load();
+ await api('/api/checks',{method:'POST',body:JSON.stringify({title})});input.value='';await load();
 });};run(load);
 </script>
 </html>
