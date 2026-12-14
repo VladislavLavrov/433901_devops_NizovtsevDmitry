@@ -1,80 +1,41 @@
-name: Build, test, publish and deploy
+name: Build, test and publish CAN Relay Lab
 on:
   push:
-    branches: [main]
+    branches: [homework]
   pull_request:
-    branches: [main]
+    branches: [homework]
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: taskboard-${{ github.ref }}
-  cancel-in-progress: false
+  packages: write
 jobs:
-  test:
+  pipeline:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - name: Configure test environment
-        run: cp .env.example .env
-      - name: Build and start application with PostgreSQL
-        run: docker compose up -d --build
-      - name: Verify application and database interaction
-        run: python3 tests/smoke.py
-      - name: Print container logs
-        if: failure()
-        run: docker compose logs --no-color
-      - name: Stop test containers
-        if: always()
-        run: docker compose down -v
-  publish:
-    needs: test
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    outputs:
-      image: ${{ steps.image.outputs.name }}
-    steps:
-      - uses: actions/checkout@v6
-      - name: Set lowercase image name
-        id: image
-        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
-      - name: Log in to GHCR
+      - name: Start ASP.NET and PostgreSQL
+        run: |
+          cp .env.example .env
+          docker compose up -d --build
+      - name: Verify the journal and PostgreSQL
+        run: |
+          python3 tests/smoke.py
+          docker compose exec -T db psql -U relaylab -d relaylab -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM relay_checks;'
+      - name: Publish tested image to GHCR
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/homework'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-      - name: Build and publish image
-        env:
-          IMAGE: ${{ steps.image.outputs.name }}
-        run: |
-          docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -t "$IMAGE:$GITHUB_SHA" -t "$IMAGE:latest" .
-          docker push "$IMAGE:$GITHUB_SHA"
-          docker push "$IMAGE:latest"
-  deploy:
-    needs: publish
-    if: vars.DEPLOY_ENABLED == 'true' && github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, linux, taskboard]
-    environment: taskboard
-    permissions:
-      packages: read
-      contents: read
-    env:
-      IMAGE: ${{ needs.publish.outputs.image }}
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-    steps:
-      - name: Deploy the published revision
         run: |
           set -eu
-          cd /opt/taskboard
+          image="ghcr.io/${GITHUB_REPOSITORY,,}-can-relay"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          export TASKBOARD_IMAGE="$IMAGE:$GITHUB_SHA"
-          docker compose -f compose.deploy.yaml pull
-          docker compose -f compose.deploy.yaml up -d
-          for attempt in $(seq 1 60); do
-            if curl --fail --silent "http://localhost:5313/health"; then exit 0; fi
-            sleep 2
-          done
-          docker compose -f compose.deploy.yaml logs --no-color
-          exit 1
+          docker tag can-relay-lab-app:local "$image:$GITHUB_SHA"
+          docker tag can-relay-lab-app:local "$image:latest"
+          docker push "$image:$GITHUB_SHA"
+          docker push "$image:latest"
+      - name: Compose logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Stop CI containers
+        if: always()
+        run: docker compose down -v
