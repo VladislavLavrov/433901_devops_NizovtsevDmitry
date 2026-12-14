@@ -1,6 +1,4 @@
+.env
 **/bin/
 **/obj/
-.vs/
-*.user
-*.suo
-.env
+__pycache__/
